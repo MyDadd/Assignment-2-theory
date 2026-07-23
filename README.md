@@ -1,27 +1,26 @@
-# Warehouse Sorting Robot
+# Fraud Detection System
 
 **Course:** Introduction to Artificial Intelligence  
-**Option:** A — Automated Warehouse Sorting Robot  
+**Option:** G — Fraud Detection System for Digital Payments and Banking Transactions  
 **Lab Track:** Option B (Assigned Application)
 
-A grid-based Python simulation of an autonomous warehouse sorting robot. The robot perceives its environment, plans optimal paths using A\*, and delivers packages to labeled destination bins. This project is the practical implementation of the PEAS specification defined below.
+A rule-based fraud detection agent that evaluates synthetic payment transactions in real time. Every transaction is passed through a six-rule detection engine, scored using a weighted risk function, and classified as APPROVE, FLAG FOR REVIEW, or BLOCK. Performance is measured against ground truth labels using all five PEAS metrics defined in the theory assignment.
 
 ---
 
 ## Running the Simulation
 
 ```bash
-# Install dependencies
-pip install -r requirements.txt
+# No external dependencies — runs on Python 3.10+ standard library
 
-# Run with live visualization (default: 8 packages)
+# Default run: 50 transactions, 25% fraud
 python main.py
 
-# Custom number of packages
-python main.py --packages 12
+# Custom stream size and fraud ratio
+python main.py --transactions 100 --fraud-ratio 0.4
 
-# Terminal output only (no matplotlib window)
-python main.py --no-viz
+# Verbose mode: shows rule-level breakdown per transaction
+python main.py --transactions 20 --fraud-ratio 0.5 --verbose
 ```
 
 ---
@@ -29,17 +28,18 @@ python main.py --no-viz
 ## Project Structure
 
 ```
-warehouse-sorting-robot/
-├── main.py                  ← Entry point, runs the full simulation
+fraud-detection-system/
+├── main.py                  ← Entry point, runs detection over transaction stream
 ├── requirements.txt
 ├── environment/
-│   ├── warehouse.py         ← Grid layout, bin positions, package spawner
-│   └── package.py           ← Package class with label and destination
+│   └── transaction.py       ← Transaction dataclass (all observable fields)
 ├── agent/
-│   ├── robot.py             ← Robot agent: sensors, actuators, delivery logic
-│   └── pathfinder.py        ← A* pathfinding algorithm
+│   ├── detector.py          ← Fraud detection agent: perceive → score → decide
+│   └── rules.py             ← Six individual detection rules (velocity, geo, auth, etc.)
+├── data/
+│   └── generator.py         ← Synthetic transaction stream (legit + 3 fraud patterns)
 └── metrics/
-    └── tracker.py           ← Performance measure logging and report
+    └── tracker.py           ← Performance report: recall, FPR, F1, latency, loss prevented
 ```
 
 ---
@@ -48,39 +48,44 @@ warehouse-sorting-robot/
 
 ### System Overview
 
-The agent under analysis is an **Automated Warehouse Sorting Robot** operating inside a structured grid-based warehouse floor. It receives packages at an input conveyor, reads their category label, navigates to the correct destination bin, and returns for the next package — continuously, without human intervention.
+The agent under analysis is an automated **Fraud Detection System** embedded within a digital payment infrastructure. It evaluates every incoming transaction in real time and decides whether to approve, flag for manual review, or block it — all within milliseconds and without disrupting the payment flow for legitimate users.
 
 ---
 
 ### Performance Measures
 
-1. **Packages Sorted Correctly Per Run:** The primary success metric — how many packages reached their intended destination bin out of the total processed.
-2. **Average Steps Per Delivery:** Measures path efficiency. A well-planned route via A\* should minimize steps compared to a naive traversal.
-3. **False Placement Rate:** The fraction of packages dropped at an incorrect bin. In a deterministic environment this should be zero; any non-zero value indicates a logic fault.
-4. **Total Simulation Time (ms):** End-to-end wall-clock time for processing the full package queue, reflecting real-time throughput.
+1. **Fraud Recall (True Positive Rate):** The fraction of genuinely fraudulent transactions the system correctly identifies. Every missed fraud event translates directly to financial loss for the institution or the cardholder.
+2. **False Positive Rate:** The fraction of legitimate transactions incorrectly declined. High false positives damage customer trust, increase support overhead, and drive churn.
+3. **Mean Detection Latency (ms):** The average time between a transaction being initiated and a decision being issued. Real-time payment rails enforce strict sub-second SLAs that the agent cannot violate.
+4. **F1-Score (Weighted):** The harmonic mean of precision and recall, weighted to reflect the cost asymmetry between undetected fraud and unnecessary declines.
+5. **Monthly Financial Loss Prevented (USD):** The total dollar value of fraudulent transactions successfully blocked, used as a top-level business performance indicator.
 
 ---
 
 ### Environment
 
-The robot operates within a **discrete, grid-based warehouse floor** consisting of 10 × 11 cells. The layout includes horizontal shelf rows that act as physical obstacles, four labeled destination bins fixed at the far end of the warehouse, and a conveyor input zone at the top-left corner where packages arrive. The environment is fully known to the robot before operation begins — no dynamic obstacles or layout changes occur during a run.
+The agent operates within **live digital payment networks** — covering card-present transactions at POS terminals, card-not-present e-commerce payments, mobile wallet transfers, and wire transactions. It serves multiple currencies, time zones, merchant categories, and device types simultaneously, processing millions of transactions per hour as a continuous real-time data stream. The environment is adversarial by nature: fraudsters actively study detection patterns and modify their behavior to evade them.
 
 ---
 
 ### Actuators
 
-- **Movement Engine:** Moves the robot one cell at a time in four directions — North, South, East, West — along walkable floor cells.
-- **Pick-Up Mechanism:** Lifts a package from the conveyor input when the robot is positioned at that cell.
-- **Drop Mechanism:** Deposits the held package at the robot's current position, completing a delivery when at the correct bin.
+- **Transaction Approval/Denial Engine:** Issues a real-time pass or block decision to the payment gateway before the transaction settles.
+- **Risk Score Broadcaster:** Transmits a numerical risk score to downstream systems such as card issuers and merchant risk platforms for their own downstream logic.
+- **Fraud Analyst Alert Dispatcher:** Routes high-uncertainty cases (FLAG decisions) to a human review queue rather than making an autonomous block decision.
+- **Account Temporary Freeze Module:** Suspends account access when behavioral patterns strongly indicate account takeover or credential compromise.
+- **Customer Notification System:** Sends real-time SMS or email alerts to the cardholder for flagged transactions, enabling rapid self-verification.
 
 ---
 
 ### Sensors
 
-- **Position Sensor:** Returns the robot's current (row, col) coordinates on the grid at all times.
-- **Adjacent Cell Scanner:** Reads the contents of the four neighboring cells (floor, shelf, or bin) to support collision-aware planning.
-- **Package Label Reader:** Identifies the category label (A, B, C, or D) of the package currently held by the robot.
-- **Bin Location Map:** A pre-loaded internal map of all destination bin coordinates, used by the pathfinder to compute routes.
+- **Real-Time Transaction Stream:** Captures transaction amount, merchant ID, merchant category code, timestamp, currency, and payment channel for every event.
+- **Cardholder Behavioral Profile:** Historical spending patterns, typical merchant categories, average transaction frequency, and known home and office geolocation anchors built from prior activity.
+- **Device Fingerprint Data:** Device ID, operating system version, application or browser signature, IP address, and derived geolocation coordinates.
+- **Network Metadata Signals:** IP reputation scores, VPN and proxy detection flags, and elapsed time since the last successful authentication on that account.
+- **Velocity Signals:** Count of transactions in the last 1, 5, and 60 minutes originating from the same card, device, or IP address.
+- **Authentication Event Signals:** OTP delivery and verification outcomes, biometric check results, and 3D Secure challenge responses.
 
 ---
 
@@ -88,12 +93,12 @@ The robot operates within a **discrete, grid-based warehouse floor** consisting 
 
 | Dimension | Classification | Justification |
 |---|---|---|
-| Fully Observable vs. Partially Observable | **Fully Observable** | The robot has complete access to the entire warehouse grid, all shelf and bin positions, and the package destination map before the simulation begins. No information is hidden. |
-| Single-agent vs. Multi-agent | **Single-agent** | One robot operates in the warehouse. There are no competing agents, no other robots, and no entities that act independently within the environment. |
-| Deterministic vs. Stochastic | **Deterministic** | Given the same starting position and package label, A\* always produces the same optimal path. The environment does not introduce randomness into outcomes. |
-| Episodic vs. Sequential | **Sequential** | The robot's physical position after completing one delivery becomes the starting point for the next. Prior actions directly affect the cost and route of future deliveries. |
-| Static vs. Dynamic | **Static** | The warehouse grid, shelf layout, and bin positions do not change while the robot is planning or executing a move. The environment waits for the agent. |
-| Discrete vs. Continuous | **Discrete** | The grid uses integer cell coordinates, movement is one cell per step, and package labels are categorical (A, B, C, D). There are no continuous-valued state variables. |
+| Fully Observable vs. Partially Observable | **Partially Observable** | The agent observes transaction metadata and behavioral signals, but the cardholder's true intent, device compromise status, and attacker strategy are entirely hidden from it. |
+| Single-agent vs. Multi-agent | **Multi-agent** | Fraudsters act as adversarial agents who continuously adapt to evade detection, while card issuers, merchant risk engines, and customer verification services all operate as independent agents within the same environment. |
+| Deterministic vs. Stochastic | **Stochastic** | Identical transaction features can belong to either a legitimate purchase or a stolen card being tested; observable inputs alone cannot determine the outcome with certainty. |
+| Episodic vs. Sequential | **Sequential** | Each transaction must be assessed in the context of prior ones on the same account — a $1 probe charge followed immediately by a $4,000 purchase is far more suspicious than either event in isolation. |
+| Static vs. Dynamic | **Dynamic** | Fraud patterns and attack vectors evolve continuously and independently of the agent's decisions; new attack types such as synthetic identity fraud emerge in production without warning. |
+| Discrete vs. Continuous | **Continuous** | Risk scores, transaction amounts, velocity counts, and behavioral distance metrics are all real-valued — there are no natural discrete thresholds that cleanly separate fraud from legitimate activity. |
 
 ---
 
@@ -101,28 +106,26 @@ The robot operates within a **discrete, grid-based warehouse floor** consisting 
 
 ### 3.1 — Greatest Technical Challenge
 
-In this specific implementation, the environment is deliberately kept simple — fully observable, deterministic, static, and discrete. This makes **sequential decision-making** the most interesting dimension from an engineering perspective. Because the robot does not return to a fixed home position between deliveries (it starts the next trip from wherever the last drop ended), path costs are not uniform across deliveries. A robot that just finished a Bin D delivery starts much farther from Bin A than one that just completed a Bin A delivery.
+The most punishing dimension for an engineer building this system is the **adversarial multi-agent nature** of the environment. Most machine learning deployment problems deal with passive distribution shift — the world changes on its own and the model needs to keep up. Fraud detection is structurally different: the attacker actively studies the detection system and modifies behavior in direct response to what it learns.
 
-Scaling this up to a real warehouse with dozens of robots and dynamically arriving packages would require solving a form of the **Vehicle Routing Problem** — an NP-hard combinatorial optimization problem. The sequential nature of the task means greedy next-best decisions can compound into globally inefficient routes. This is the dimension that would force a shift from simple A\* to reinforcement learning or multi-agent coordination algorithms in production.
+When the model learns to flag transactions above a certain amount from new devices, attackers begin making smaller test charges first. When geographic anomalies are penalized, attackers route transactions through local IP proxies. This feedback loop means no static trained model can remain effective for long. The technical implication is significant — the system needs continuous retraining pipelines, concept drift detectors, adversarial training strategies, and live production monitoring, all running in parallel. No other dimension in this classification forces that level of ongoing architectural complexity at inference time.
 
 ### 3.2 — Utility Function and Trade-off Analysis
 
-The central trade-off in a warehouse robot is between **delivery speed and placement accuracy**. A robot rushing through the warehouse at maximum speed with no error checking might misread a package label or drop a package one cell short of the bin. A slower, more deliberate robot achieves higher accuracy but reduces throughput.
-
-A utility function capturing this balance is:
+The central engineering trade-off in fraud detection is between **security and customer experience**. A system tuned for maximum recall catches most fraud but blocks many legitimate transactions, frustrating real customers. A system tuned for high precision avoids false alarms but lets borderline fraud through. A utility function that captures this balance explicitly is:
 
 ```
-U = α · SortingAccuracy − β · AvgStepsPerDelivery − γ · TotalTime(ms)
+U = α · FraudPrevented($) − β · FalseAlarmCost − γ · DetectionLatency(ms)
 ```
 
-With baseline weights: **α = 0.60, β = 0.25, γ = 0.15**
+With baseline weights: **α = 0.50, β = 0.35, γ = 0.15**
 
-- `SortingAccuracy` is the fraction of packages correctly placed (0.0 to 1.0).
-- `AvgStepsPerDelivery` penalizes inefficient routing.
-- `TotalTime(ms)` penalizes slow overall throughput.
+- `FraudPrevented($)` is the financial value of blocked fraudulent transactions.
+- `FalseAlarmCost` captures the combined cost of declined legitimate transactions — customer service calls, lost revenue, and churn risk.
+- `DetectionLatency(ms)` penalizes decisions that violate the real-time payment processing SLA.
 
-**Effect of doubling α to 1.20:**  
-The agent would prioritize correct placement above all else — potentially re-verifying its position before every drop and taking longer, more conservative paths that guarantee it arrives exactly at the bin centroid. In a high-value goods warehouse (pharmaceuticals, electronics), this is the right call. In a low-margin bulk goods facility, the throughput penalty would outweigh the accuracy gain, making a lower α with tighter step-cost penalties more appropriate.
+**Effect of doubling α to 1.0:**  
+The agent would lower its internal decision threshold, flagging more borderline transactions as fraudulent. Fraud recall improves, but the false positive rate rises sharply. In practice, more legitimate customers get blocked at checkout — increasing call center load, damaging satisfaction scores, and potentially attracting regulatory scrutiny for disproportionate account restrictions. This mirrors the behavior seen in over-tuned fraud models at financial institutions that aggressively prioritize loss prevention over cardholder experience, often at the cost of long-term customer retention.
 
 ---
 
@@ -130,53 +133,58 @@ The agent would prioritize correct placement above all else — potentially re-v
 
 ```json
 {
-  "system_name": "Automated Warehouse Sorting Robot",
+  "system_name": "Fraud Detection System for Digital Payments",
   "peas": {
     "performance_measures": [
-      "packages_sorted_correctly_per_run",
-      "average_steps_per_delivery",
-      "false_placement_rate",
-      "total_simulation_time_ms"
+      "fraud_recall",
+      "false_positive_rate",
+      "mean_detection_latency_ms",
+      "f1_score_weighted",
+      "monthly_financial_loss_prevented_usd"
     ],
-    "environment": "Discrete 10x11 grid-based warehouse floor with fixed horizontal shelf obstacles, four labeled destination bins at the far end, and a single conveyor input zone at the top-left — fully known to the robot before operation begins",
+    "environment": "Live digital payment networks spanning card-present, card-not-present, mobile wallet, and wire transfer channels — operating across multiple currencies, time zones, and merchant categories, within an adversarial landscape where fraudsters continuously adapt their strategies in response to the detection system",
     "actuators": [
-      "movement_engine_N_S_E_W",
-      "pick_up_mechanism",
-      "drop_mechanism"
+      "transaction_approval_denial_engine",
+      "risk_score_broadcaster_to_downstream_issuers",
+      "fraud_analyst_alert_dispatcher",
+      "account_temporary_freeze_module",
+      "customer_sms_email_notification_system"
     ],
     "sensors": [
-      "position_sensor",
-      "adjacent_cell_scanner",
-      "package_label_reader",
-      "bin_location_map"
+      "real_time_transaction_stream",
+      "cardholder_behavioral_profile",
+      "device_fingerprint_data",
+      "network_metadata_signals",
+      "velocity_signals",
+      "authentication_event_signals"
     ]
   },
   "environment_classification": {
     "observability": {
-      "choice": "Fully Observable",
-      "justification": "The robot has complete access to the entire grid, all shelf and bin positions, and the package destination map before the simulation begins — no information is hidden."
+      "choice": "Partially Observable",
+      "justification": "The agent observes only transaction metadata and behavioral signals; the cardholder's true intent, device compromise status, and attacker strategy remain entirely hidden."
     },
     "agents": {
-      "choice": "Single-agent",
-      "justification": "One robot operates in the warehouse with no competing agents or independently acting entities in the environment."
+      "choice": "Multi-agent",
+      "justification": "Fraudsters act as adversarial agents who actively adapt to evade detection, while card issuers, merchant risk engines, and verification services operate as independent co-agents in the same environment."
     },
     "determinism": {
-      "choice": "Deterministic",
-      "justification": "Given the same starting position and package label, A* always produces the same optimal path and the environment does not introduce randomness into outcomes."
+      "choice": "Stochastic",
+      "justification": "Identical transaction features can correspond to either a legitimate purchase or stolen card use; observable inputs alone cannot determine the outcome with certainty."
     },
     "episodic_sequential": {
       "choice": "Sequential",
-      "justification": "The robot's physical position after each delivery becomes the starting point for the next, so prior actions directly affect the cost and route of future deliveries."
+      "justification": "Risk assessment of any transaction depends on the sequence of prior transactions on that account; a $1 probe charge followed by a large purchase is far more suspicious than either event in isolation."
     },
     "static_dynamic": {
-      "choice": "Static",
-      "justification": "The warehouse grid, shelf layout, and bin positions do not change while the robot is planning or executing movement."
+      "choice": "Dynamic",
+      "justification": "Fraud patterns and attack vectors evolve continuously and independently of the agent's decisions, requiring the model to adapt in production rather than remaining static post-deployment."
     },
     "discrete_continuous": {
-      "choice": "Discrete",
-      "justification": "Grid uses integer cell coordinates, movement is one cell per step, and package labels are categorical — there are no continuous-valued state variables."
+      "choice": "Continuous",
+      "justification": "Risk scores, transaction amounts, velocity counts, and behavioral distance metrics are all real-valued quantities with no natural discrete boundaries separating fraud from legitimate activity."
     }
   },
-  "utility_function": "U = 0.60 * SortingAccuracy - 0.25 * AvgStepsPerDelivery - 0.15 * TotalTime_ms"
+  "utility_function": "U = 0.50 * FraudPrevented_$ - 0.35 * FalseAlarmCost - 0.15 * DetectionLatency_ms"
 }
 ```
